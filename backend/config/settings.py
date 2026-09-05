@@ -102,3 +102,11 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Blood bank domain settings -------------------------------------------
+# Minimum days between whole-blood donations. India's NBTC guideline is 90 days
+# for men and 120 for women; one conservative, configurable value is used here.
+DONATION_INTERVAL_DAYS = int(os.environ.get("DONATION_INTERVAL_DAYS", "90"))
+DONOR_MIN_AGE = 18
+DONOR_MAX_AGE = 65
+LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
