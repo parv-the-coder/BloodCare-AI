@@ -41,6 +41,16 @@ def test_cannot_decide_twice(patient, admin_user, stock, make_request):
 
 
 @pytest.mark.django_db
+def test_approving_donation_adds_stock_and_sets_last_donation(make_donor, admin_user, stock):
+    stock(B_neg=1)
+    donor = make_donor("bneg", group="B-")
+    d = Donation.objects.create(donor=donor, blood_group="B-", units=1)
+    services.approve_donation(d.pk, admin_user)
+    donor.refresh_from_db()
+    assert units("B-") == 2 and donor.last_donation_date is not None
+
+
+@pytest.mark.django_db
 def test_ineligible_donor_donation_cannot_be_approved(make_donor, admin_user, stock):
     stock(O_pos=0)
     donor = make_donor("tooSoon", last_donation_days=10)

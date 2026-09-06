@@ -66,7 +66,8 @@ def approve_donation(donation_id: int, admin, note: str = "") -> Donation:
     if donation.status != Status.PENDING:
         raise DomainError(f"Donation #{donation.pk} is already {donation.status}.")
 
-    elig = check_donor(donation.donor)
+    # Re-check at approval time: the donor may have had another donation approved meanwhile.
+    elig = check_donor(donation.donor, has_pending_donation=False)
     if not elig.eligible:
         raise DomainError("Donor is not eligible: " + " ".join(elig.reasons))
 
