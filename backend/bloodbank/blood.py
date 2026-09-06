@@ -30,9 +30,10 @@ def validate_group(group: str) -> str:
 
 
 def compatible_donor_groups(recipient: str) -> list[str]:
-    """Donor groups a recipient can receive red cells from."""
+    """Donor groups a recipient can receive red cells from, preferring an exact match first."""
     recipient = validate_group(recipient)
-    return list(_RECEIVE_FROM[recipient])
+    groups = _RECEIVE_FROM[recipient]
+    return [recipient] + [g for g in groups if g != recipient]
 
 
 def can_receive(recipient: str, donor: str) -> bool:

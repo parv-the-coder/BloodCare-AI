@@ -12,6 +12,11 @@ def test_universal_donor_and_recipient():
     assert compatible_donor_groups("O-") == ["O-"]
 
 
+def test_exact_match_is_preferred_first():
+    for g in BLOOD_GROUPS:
+        assert compatible_donor_groups(g)[0] == g
+
+
 def test_rh_negative_cannot_receive_rh_positive():
     for r in ["O-", "A-", "B-", "AB-"]:
         assert not any(can_receive(r, d) for d in ["O+", "A+", "B+", "AB+"])
