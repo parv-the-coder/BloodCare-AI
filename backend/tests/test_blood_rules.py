@@ -37,3 +37,10 @@ def test_donation_interval(make_donor, settings):
     assert e.next_eligible_date == recent.last_donation_date + timedelta(days=90)
     assert check_donor(make_donor("old", last_donation_days=90)).eligible
     assert check_donor(make_donor("never", last_donation_days=None)).eligible
+
+
+@pytest.mark.django_db
+def test_age_limits(make_donor):
+    assert not check_donor(make_donor("young", age=17)).eligible
+    assert not check_donor(make_donor("senior", age=66)).eligible
+    assert check_donor(make_donor("adult", age=18)).eligible

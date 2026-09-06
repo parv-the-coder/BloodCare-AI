@@ -38,7 +38,7 @@ class Profile(models.Model):
     def age(self) -> int:
         today = date.today()
         dob = self.date_of_birth
-        return today.year - dob.year
+        return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
 
     @property
     def name(self) -> str:
