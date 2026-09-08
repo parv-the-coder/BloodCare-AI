@@ -39,7 +39,7 @@ def approve_request(request_id: int, admin, use_group: str | None = None, note: 
         raise DomainError(f"{group} blood is not compatible with a {req.blood_group} patient.")
 
     stock = _get_stock(group)
-    if stock.units <= req.units:
+    if stock.units < req.units:
         raise InsufficientStock(f"Only {stock.units} unit(s) of {group} in stock; request needs {req.units}.")
 
     stock.units -= req.units

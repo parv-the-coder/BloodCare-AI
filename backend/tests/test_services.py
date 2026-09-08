@@ -10,6 +10,15 @@ def units(group):
 
 
 @pytest.mark.django_db
+def test_exact_stock_is_enough(patient, admin_user, stock, make_request):
+    """Regression for the original app, which used `stock > units` and refused this."""
+    stock(A_pos=2)
+    req = make_request(patient, "A+", units=2)
+    services.approve_request(req.pk, admin_user)
+    assert units("A+") == 0
+
+
+@pytest.mark.django_db
 def test_insufficient_stock_changes_nothing(patient, admin_user, stock, make_request):
     stock(A_pos=1)
     req = make_request(patient, "A+", units=2)
