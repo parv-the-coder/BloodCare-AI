@@ -14,7 +14,7 @@ api_patterns = [
     path("auth/me", accounts_api.MeView.as_view()),
     # blood bank
     path("stock", bank_api.StockView.as_view()),
-    re_path(r"^stock/(?P<group>[ABO][+-])$", bank_api.StockAdjustView.as_view()),
+    re_path(r"^stock/(?P<group>(?:AB|A|B|O)[+-])$", bank_api.StockAdjustView.as_view()),
     path("donations", bank_api.DonationListView.as_view()),
     re_path(r"^donations/(?P<pk>\d+)/(?P<action>approve|reject)$", bank_api.decide_donation),
     path("requests", bank_api.RequestListView.as_view()),
