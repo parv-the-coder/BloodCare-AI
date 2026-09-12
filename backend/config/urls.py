@@ -19,6 +19,8 @@ api_patterns = [
     re_path(r"^donations/(?P<pk>\d+)/(?P<action>approve|reject)$", bank_api.decide_donation),
     path("requests", bank_api.RequestListView.as_view()),
     re_path(r"^requests/(?P<pk>\d+)/(?P<action>approve|reject)$", bank_api.decide_request),
+    path("dashboard", bank_api.dashboard),
+    re_path(r"^people/(?P<kind>donors|patients)$", bank_api.people),
 ]
 
 urlpatterns = [

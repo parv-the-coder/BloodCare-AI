@@ -32,6 +32,7 @@ def test_role_permissions(patient, admin_user, make_request, stock, client_for):
     stock(A_pos=5)
     req = make_request(patient, "A+", units=1)
     assert client_for(patient).post(f"/api/requests/{req.pk}/approve").status_code == 403
+    assert client_for(patient).get("/api/dashboard").status_code == 403
     assert client_for().get("/api/stock").status_code == 401
     assert client_for(admin_user).post(f"/api/requests/{req.pk}/launch").status_code == 404
     r = client_for(admin_user).post(f"/api/requests/{req.pk}/approve", {"note": "ok"}, format="json")

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
@@ -7,12 +8,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.api import HasRole, IsBankAdmin
-from accounts.models import DonorProfile, User
+from accounts.models import DonorProfile, PatientProfile, User
 
 from . import services
 from .blood import BLOOD_GROUPS
 from .eligibility import check_donor
-from .models import BloodRequest, BloodStock, Donation
+from .models import BloodRequest, BloodStock, Donation, Status
 
 
 def domain_error_response(e: Exception) -> Response:
@@ -165,3 +166,39 @@ def decide_request(request, pk, action):
         return domain_error_response(e)
     return Response(BloodRequestSerializer(r).data)
 
+
+# ---------------------------------------------------------------- admin views
+
+@api_view(["GET"])
+@permission_classes([IsBankAdmin])
+def dashboard(request):
+    reqs = BloodRequest.objects.aggregate(
+        total=Count("id"),
+        pending=Count("id", filter=Q(status=Status.PENDING)),
+        approved=Count("id", filter=Q(status=Status.APPROVED)),
+        emergencies=Count("id", filter=Q(status=Status.PENDING, urgency=BloodRequest.Urgency.EMERGENCY)),
+    )
+    return Response({
+        "donors": DonorProfile.objects.count(),
+        "patients": PatientProfile.objects.count(),
+        "units_in_stock": BloodStock.objects.aggregate(t=Sum("units"))["t"] or 0,
+        "requests": reqs,
+        "pending_donations": Donation.objects.filter(status=Status.PENDING).count(),
+    })
+
+
+@api_view(["GET"])
+@permission_classes([IsBankAdmin])
+def people(request, kind):
+    model = DonorProfile if kind == "donors" else PatientProfile
+    rows = []
+    for p in model.objects.select_related("user").order_by("user__first_name")[:500]:
+        row = {"id": p.pk, "name": p.name, "blood_group": p.blood_group, "age": p.age, "city": p.city,
+               "mobile": p.mobile}
+        if model is DonorProfile:
+            row["last_donation_date"] = p.last_donation_date
+            row["eligible"] = check_donor(p).eligible
+        else:
+            row["condition"] = p.condition
+        rows.append(row)
+    return Response(rows)
