@@ -1,4 +1,13 @@
-"""Every state change to stock happens here, inside a transaction."""
+"""
+Every state change to stock happens here, inside a transaction, with row locks.
+
+The original BloodCare had two bugs this module exists to prevent:
+  1. Approval checked `stock > units`, so a request for exactly the units in
+     stock was wrongly refused. The check is now `>=`.
+  2. Read-check-write on stock had no locking, so two admins approving at the
+     same moment could both pass the check and over-draw stock. Rows are now
+     locked with SELECT ... FOR UPDATE, and a CHECK constraint backs it up.
+"""
 
 from django.db import transaction
 from django.utils import timezone
@@ -16,9 +25,9 @@ class InsufficientStock(DomainError):
     pass
 
 
-def _get_stock(group: str) -> BloodStock:
+def _lock_stock(group: str) -> BloodStock:
     stock, _ = BloodStock.objects.get_or_create(blood_group=group)
-    return stock
+    return BloodStock.objects.select_for_update().get(pk=stock.pk)
 
 
 def _finish(obj, status: str, admin, note: str) -> None:
@@ -38,7 +47,7 @@ def approve_request(request_id: int, admin, use_group: str | None = None, note: 
     if not can_receive(req.blood_group, group):
         raise DomainError(f"{group} blood is not compatible with a {req.blood_group} patient.")
 
-    stock = _get_stock(group)
+    stock = _lock_stock(group)
     if stock.units < req.units:
         raise InsufficientStock(f"Only {stock.units} unit(s) of {group} in stock; request needs {req.units}.")
 
@@ -71,7 +80,7 @@ def approve_donation(donation_id: int, admin, note: str = "") -> Donation:
     if not elig.eligible:
         raise DomainError("Donor is not eligible: " + " ".join(elig.reasons))
 
-    stock = _get_stock(donation.blood_group)
+    stock = _lock_stock(donation.blood_group)
     stock.units += donation.units
     stock.save(update_fields=["units", "updated_at"])
 

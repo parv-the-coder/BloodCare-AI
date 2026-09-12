@@ -75,3 +75,36 @@ def test_database_constraint_blocks_negative_stock(stock):
     stock(A_pos=1)
     with pytest.raises(IntegrityError), transaction.atomic(), connection.cursor() as c:
         c.execute("UPDATE bloodbank_bloodstock SET units = -1 WHERE blood_group = %s", ["A+"])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_approvals_never_overdraw(patient, admin_user, stock, make_request):
+    """Two admins approve different requests for the last units at the same time.
+
+    Needs PostgreSQL: SQLite has no row locks. Run with DATABASE_URL pointing at Postgres.
+    """
+    if connection.vendor != "postgresql":
+        pytest.skip("row-lock test requires PostgreSQL")
+    import threading
+
+    stock(A_pos=2)
+    r1 = make_request(patient, "A+", units=2)
+    r2 = make_request(patient, "A+", units=2)
+    results, barrier = [], threading.Barrier(2)
+
+    def approve(req_id):
+        from django.db import connection as conn
+        barrier.wait()
+        try:
+            services.approve_request(req_id, admin_user)
+            results.append("ok")
+        except services.InsufficientStock:
+            results.append("insufficient")
+        finally:
+            conn.close()
+
+    threads = [threading.Thread(target=approve, args=(r.pk,)) for r in (r1, r2)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert sorted(results) == ["insufficient", "ok"]
+    assert units("A+") == 0
