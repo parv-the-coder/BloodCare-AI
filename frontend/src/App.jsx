@@ -1,19 +1,24 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth'
+import Layout from './components/Layout'
 import { Spinner } from './components/ui'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import AdminOverview from './pages/AdminOverview'
 
-function Home() {
-  const { user, loading, logout } = useAuth()
+function RequireRole({ roles, children }) {
+  const { user, loading } = useAuth()
   if (loading) return <div className="p-8"><Spinner /></div>
   if (!user) return <Navigate to="/login" replace />
-  return (
-    <div className="p-8">
-      <p>Signed in as {user.username} ({user.role}).</p>
-      <button className="btn-secondary mt-4" onClick={logout}>Log out</button>
-    </div>
-  )
+  if (!roles.includes(user.role)) return <Navigate to="/" replace />
+  return children
+}
+
+function Home() {
+  const { user, loading } = useAuth()
+  if (loading) return <div className="p-8"><Spinner /></div>
+  if (!user) return <Navigate to="/login" replace />
+  return <Navigate to={user.role === 'admin' ? '/admin' : '/me'} replace />
 }
 
 export default function App() {
@@ -22,6 +27,11 @@ export default function App() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route element={<RequireRole roles={['admin']}><Layout /></RequireRole>}>
+        <Route path="/admin" element={<AdminOverview />} />
+      </Route>
+      <Route element={<RequireRole roles={['donor', 'patient']}><Layout /></RequireRole>}>
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
