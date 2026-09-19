@@ -6,6 +6,7 @@ const adminLinks = [
   ['/admin/requests', 'Requests'],
   ['/admin/donations', 'Donations'],
   ['/admin/stock', 'Stock'],
+  ['/admin/people', 'Donors & patients'],
 ]
 
 export default function Layout() {

@@ -8,6 +8,7 @@ import AdminOverview from './pages/AdminOverview'
 import AdminRequests from './pages/AdminRequests'
 import AdminDonations from './pages/AdminDonations'
 import AdminStock from './pages/AdminStock'
+import AdminPeople from './pages/AdminPeople'
 
 function RequireRole({ roles, children }) {
   const { user, loading } = useAuth()
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/admin/requests" element={<AdminRequests />} />
         <Route path="/admin/donations" element={<AdminDonations />} />
         <Route path="/admin/stock" element={<AdminStock />} />
+        <Route path="/admin/people" element={<AdminPeople />} />
       </Route>
       <Route element={<RequireRole roles={['donor', 'patient']}><Layout /></RequireRole>}>
       </Route>
