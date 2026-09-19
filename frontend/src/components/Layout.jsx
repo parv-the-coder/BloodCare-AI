@@ -3,6 +3,9 @@ import { useAuth } from '../auth'
 
 const adminLinks = [
   ['/admin', 'Overview'],
+  ['/admin/requests', 'Requests'],
+  ['/admin/donations', 'Donations'],
+  ['/admin/stock', 'Stock'],
 ]
 
 export default function Layout() {

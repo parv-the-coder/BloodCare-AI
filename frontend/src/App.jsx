@@ -5,6 +5,9 @@ import { Spinner } from './components/ui'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import AdminOverview from './pages/AdminOverview'
+import AdminRequests from './pages/AdminRequests'
+import AdminDonations from './pages/AdminDonations'
+import AdminStock from './pages/AdminStock'
 
 function RequireRole({ roles, children }) {
   const { user, loading } = useAuth()
@@ -29,6 +32,9 @@ export default function App() {
       <Route path="/register" element={<Register />} />
       <Route element={<RequireRole roles={['admin']}><Layout /></RequireRole>}>
         <Route path="/admin" element={<AdminOverview />} />
+        <Route path="/admin/requests" element={<AdminRequests />} />
+        <Route path="/admin/donations" element={<AdminDonations />} />
+        <Route path="/admin/stock" element={<AdminStock />} />
       </Route>
       <Route element={<RequireRole roles={['donor', 'patient']}><Layout /></RequireRole>}>
       </Route>
