@@ -31,16 +31,17 @@ function messageFrom(data, status) {
     .join(' · ')
 }
 
+let refreshing = null
 async function refreshAccess() {
   if (!tokens.refresh) return false
-  const r = await fetch('/api/auth/token/refresh', {
+  refreshing ??= fetch('/api/auth/token/refresh', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refresh: tokens.refresh }),
   })
-  if (!r.ok) { tokens.clear(); return false }
-  tokens.set(await r.json())
-  return true
+    .then(async (r) => (r.ok ? (tokens.set(await r.json()), true) : (tokens.clear(), false)))
+    .finally(() => { refreshing = null })
+  return refreshing
 }
 
 export async function api(path, { method = 'GET', body, auth = true, retry = true } = {}) {
