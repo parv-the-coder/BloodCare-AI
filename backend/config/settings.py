@@ -124,3 +124,8 @@ DONATION_INTERVAL_DAYS = int(os.environ.get("DONATION_INTERVAL_DAYS", "90"))
 DONOR_MIN_AGE = 18
 DONOR_MAX_AGE = 65
 LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
+
+# --- AI agent ---------------------------------------------------------------
+# AI_PROVIDER: only "scripted" (an offline rule-based policy) for now.
+AI_PROVIDER = os.environ.get("AI_PROVIDER", "scripted")
+AGENT_MAX_STEPS = int(os.environ.get("AGENT_MAX_STEPS", "20"))
