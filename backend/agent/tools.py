@@ -24,11 +24,11 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from accounts.models import DonorProfile, User
-from bloodbank.blood import BLOOD_GROUPS, compatible_donor_groups, validate_group
+from bloodbank.blood import BLOOD_GROUPS, can_receive, compatible_donor_groups, validate_group
 from bloodbank.eligibility import check_donor
 from bloodbank.models import BloodRequest, BloodStock, Donation, Status
 
-from .models import AgentRun
+from .models import AgentRun, OutreachDraft, Proposal
 
 
 @dataclass
@@ -151,6 +151,65 @@ def find_eligible_donors(ctx: ToolContext, blood_group: str, limit: int = 10) ->
     return {"blood_group": blood_group, "eligible_donors": eligible}
 
 
+def propose_request_decision(
+    ctx: ToolContext, request_id: int, action: str, priority: int, rationale: str, use_group: str = ""
+) -> dict:
+    try:
+        req = BloodRequest.objects.get(pk=int(request_id))
+    except (BloodRequest.DoesNotExist, ValueError, TypeError):
+        return {"error": f"No blood request with id {request_id}."}
+    if req.status != Status.PENDING:
+        return {"error": f"Request #{req.pk} is already {req.status}; only pending requests can be proposed."}
+    if action not in {"approve", "reject"}:
+        return {"error": "action must be 'approve' or 'reject'."}
+    if not 1 <= int(priority) <= 5:
+        return {"error": "priority must be 1 (most urgent) to 5."}
+    if len(rationale.strip()) < 10:
+        return {"error": "Give a rationale of at least one full sentence."}
+
+    group = ""
+    if action == "approve":
+        try:
+            group = validate_group(use_group or req.blood_group)
+        except ValueError as e:
+            return {"error": str(e)}
+        if not can_receive(req.blood_group, group):
+            return {"error": f"{group} is not compatible with a {req.blood_group} patient."}
+        units = _stock_map()[group]
+        if units < req.units:
+            return {"error": f"Only {units} unit(s) of {group} in stock; request needs {req.units}. "
+                             "Pick another compatible group or propose rejection/escalation."}
+
+    # One open proposal per request: a newer run replaces the older suggestion.
+    Proposal.objects.filter(blood_request=req, state=Proposal.State.OPEN).update(state=Proposal.State.STALE)
+    p = Proposal.objects.create(
+        run=ctx.run, blood_request=req, action=action, use_group=group,
+        priority=int(priority), rationale=rationale.strip()[:1000],
+    )
+    return {"proposal_id": p.pk, "status": "recorded for human review; nothing has been approved yet"}
+
+
+def draft_donor_outreach(ctx: ToolContext, blood_group: str, donor_ids: list, message: str) -> dict:
+    try:
+        blood_group = validate_group(blood_group)
+    except ValueError as e:
+        return {"error": str(e)}
+    if not donor_ids:
+        return {"error": "donor_ids is empty; call find_eligible_donors first."}
+    if len(message.strip()) < 20:
+        return {"error": "Message is too short to send to a donor."}
+    donors = list(DonorProfile.objects.filter(pk__in=[int(i) for i in donor_ids]))
+    wrong = [d.pk for d in donors if d.blood_group != blood_group]
+    if wrong:
+        return {"error": f"Donors {wrong} are not {blood_group}; outreach is per blood group."}
+    ineligible = [d.pk for d in donors if not check_donor(d).eligible]
+    if ineligible:
+        return {"error": f"Donors {ineligible} are not eligible to donate today; remove them."}
+    draft = OutreachDraft.objects.create(run=ctx.run, blood_group=blood_group, message=message.strip()[:1000])
+    draft.donors.set(donors)
+    return {"draft_id": draft.pk, "recipients": len(donors), "status": "saved as draft; an admin must approve sending"}
+
+
 COPILOT_TOOLS = [
     Tool("get_stock_levels", "Current units in stock for every blood group, flagging groups below the low-stock threshold.",
          _obj(), get_stock_levels),
@@ -169,6 +228,27 @@ COPILOT_TOOLS = [
          "no pending donation). Returns first name and city only.",
          _obj({"blood_group": GROUP_ENUM, "limit": {"type": "integer", "minimum": 1, "maximum": 25}}, ["blood_group"]),
          find_eligible_donors),
+    Tool("propose_request_decision",
+         "Record a recommendation on one pending request for a human admin to accept or dismiss. This does NOT "
+         "approve anything. For 'approve', use_group is the stock group to draw from (defaults to the patient's "
+         "group) and must be compatible and in stock. priority: 1 = most urgent.",
+         _obj({
+             "request_id": {"type": "integer"},
+             "action": {"type": "string", "enum": ["approve", "reject"]},
+             "priority": {"type": "integer", "minimum": 1, "maximum": 5},
+             "rationale": {"type": "string", "description": "One to three sentences an admin can verify."},
+             "use_group": {"type": "string", "enum": BLOOD_GROUPS + [""]},
+         }, ["request_id", "action", "priority", "rationale"]),
+         propose_request_decision),
+    Tool("draft_donor_outreach",
+         "Save a draft message asking specific eligible donors of one blood group to come and donate. It is NOT "
+         "sent; an admin reviews it.",
+         _obj({
+             "blood_group": GROUP_ENUM,
+             "donor_ids": {"type": "array", "items": {"type": "integer"}},
+             "message": {"type": "string", "description": "Short, polite, no medical claims; under 600 characters."},
+         }, ["blood_group", "donor_ids", "message"]),
+         draft_donor_outreach),
 ]
 
 
