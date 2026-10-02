@@ -5,6 +5,7 @@ answers in plain text or the step limit is reached. Every step is persisted.
 
 from __future__ import annotations
 
+import json
 import logging
 
 from django.conf import settings
@@ -75,6 +76,8 @@ def run_agent(kind: str, user, goal: str) -> AgentRun:
                 record(AgentStep.Type.TOOL_CALL, {"args": call.args}, call.name)
                 tool = by_name.get(call.name)
                 result = execute(tool, ctx, call.args) if tool else {"error": f"Unknown tool {call.name!r}."}
+                # Keep results JSON-safe for both storage and the model.
+                result = json.loads(json.dumps(result, default=str))
                 record(AgentStep.Type.TOOL_RESULT, result, call.name)
                 results.append((call, result))
             turn = session.send_tool_results(results)

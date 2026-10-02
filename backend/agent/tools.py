@@ -144,7 +144,7 @@ def find_eligible_donors(ctx: ToolContext, blood_group: str, limit: int = 10) ->
                 "donor_id": d.pk,
                 "first_name": d.user.first_name or d.user.username,
                 "city": d.city,
-                "last_donation_date": d.last_donation_date,
+                "last_donation_date": d.last_donation_date.isoformat() if d.last_donation_date else None,
             })
         if len(eligible) >= limit:
             break
