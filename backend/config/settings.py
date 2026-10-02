@@ -129,3 +129,10 @@ LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
 # AI_PROVIDER: only "scripted" (an offline rule-based policy) for now.
 AI_PROVIDER = os.environ.get("AI_PROVIDER", "scripted")
 AGENT_MAX_STEPS = int(os.environ.get("AGENT_MAX_STEPS", "20"))
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
+}
