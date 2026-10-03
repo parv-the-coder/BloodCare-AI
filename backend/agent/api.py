@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from accounts.api import IsBankAdmin
 from bloodbank import services
+from bloodbank.models import Status
 
 from .models import AgentRun, OutreachDraft, Proposal
 from .runner import run_agent
@@ -104,6 +105,10 @@ def review_proposal(request, pk, decision):
             return Response({"detail": "Not found."}, status=404)
         if p.state != Proposal.State.OPEN:
             return Response({"detail": f"Proposal is already {p.state}."}, status=409)
+        if p.blood_request.status != Status.PENDING:
+            p.state = Proposal.State.STALE
+            p.save(update_fields=["state"])
+            return Response({"detail": "The request was already decided; proposal marked stale."}, status=409)
 
         if decision == "accept":
             note = f"Accepted AI proposal #{p.pk}: {p.rationale}"[:300]
