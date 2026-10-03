@@ -3,6 +3,7 @@ from django.urls import include, path, re_path
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from accounts import api as accounts_api
+from agent import api as agent_api
 from bloodbank import api as bank_api
 
 
@@ -21,6 +22,13 @@ api_patterns = [
     re_path(r"^requests/(?P<pk>\d+)/(?P<action>approve|reject)$", bank_api.decide_request),
     path("dashboard", bank_api.dashboard),
     re_path(r"^people/(?P<kind>donors|patients)$", bank_api.people),
+    # AI
+    path("agent/runs", agent_api.CopilotRunView.as_view()),
+    path("agent/runs/<int:pk>", agent_api.run_detail),
+    path("agent/proposals", agent_api.proposals),
+    re_path(r"^agent/proposals/(?P<pk>\d+)/(?P<decision>accept|dismiss)$", agent_api.review_proposal),
+    path("agent/outreach", agent_api.outreach),
+    re_path(r"^agent/outreach/(?P<pk>\d+)/(?P<decision>approve|discard)$", agent_api.review_outreach),
 ]
 
 urlpatterns = [
