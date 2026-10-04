@@ -5,6 +5,7 @@ import { Spinner } from './components/ui'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import AdminOverview from './pages/AdminOverview'
+import Copilot from './pages/Copilot'
 import AdminRequests from './pages/AdminRequests'
 import AdminDonations from './pages/AdminDonations'
 import AdminStock from './pages/AdminStock'
@@ -34,6 +35,7 @@ export default function App() {
       <Route path="/register" element={<Register />} />
       <Route element={<RequireRole roles={['admin']}><Layout /></RequireRole>}>
         <Route path="/admin" element={<AdminOverview />} />
+        <Route path="/admin/copilot" element={<Copilot />} />
         <Route path="/admin/requests" element={<AdminRequests />} />
         <Route path="/admin/donations" element={<AdminDonations />} />
         <Route path="/admin/stock" element={<AdminStock />} />

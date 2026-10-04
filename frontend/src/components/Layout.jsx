@@ -3,6 +3,7 @@ import { useAuth } from '../auth'
 
 const adminLinks = [
   ['/admin', 'Overview'],
+  ['/admin/copilot', 'AI Copilot'],
   ['/admin/requests', 'Requests'],
   ['/admin/donations', 'Donations'],
   ['/admin/stock', 'Stock'],

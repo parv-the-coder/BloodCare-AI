@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { BloodGroup, ErrorBanner, PageHeader, Spinner, Stat, useApi } from '../components/ui'
 
 export default function AdminOverview() {
@@ -10,7 +11,8 @@ export default function AdminOverview() {
 
   return (
     <>
-      <PageHeader title="Overview" subtitle="Today at the blood bank." />
+      <PageHeader title="Overview" subtitle="Today at the blood bank."
+        actions={<Link to="/admin/copilot" className="btn-primary">Run AI copilot</Link>} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Pending requests" value={d.requests.pending}
           hint={d.requests.emergencies ? `${d.requests.emergencies} emergency` : 'No emergencies'} tone={d.requests.emergencies ? 'red' : ''} />
