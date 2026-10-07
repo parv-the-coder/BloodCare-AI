@@ -126,8 +126,11 @@ DONOR_MAX_AGE = 65
 LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
 
 # --- AI agent ---------------------------------------------------------------
-# AI_PROVIDER: only "scripted" (an offline rule-based policy) for now.
-AI_PROVIDER = os.environ.get("AI_PROVIDER", "scripted")
+# AI_PROVIDER: "gemini", "scripted", or "auto". "auto" uses Gemini when a key is
+# present, otherwise the deterministic scripted provider, so the app never breaks.
+AI_PROVIDER = os.environ.get("AI_PROVIDER", "auto")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
 AGENT_MAX_STEPS = int(os.environ.get("AGENT_MAX_STEPS", "20"))
 
 LOGGING = {

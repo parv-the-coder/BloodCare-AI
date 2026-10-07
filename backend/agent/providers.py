@@ -6,9 +6,10 @@ which model is driving it.
   turn = session.send_user(text)              # first turn
   turn = session.send_tool_results(results)   # after executing turn.tool_calls
 
+GeminiProvider calls Google's Gemini API with function calling.
 ScriptedProvider is a deterministic policy that calls the very same tools on
-the very same data, so the agent loop can be built and tested offline. A hosted
-model plugs in behind the same interface.
+the very same data. It keeps the app usable (and the test suite free and
+offline) when no API key is configured.
 """
 
 from __future__ import annotations
@@ -37,6 +38,93 @@ class Turn:
 
 class ProviderError(Exception):
     pass
+
+
+# --------------------------------------------------------------------------
+# Gemini
+# --------------------------------------------------------------------------
+
+class GeminiSession:
+    def __init__(self, client, model: str, system: str, tool_specs: list[dict]):
+        from google.genai import types
+
+        self.types = types
+        self.client = client
+        self.model = model
+        self.contents: list = []
+        self.config = types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=0.2,
+            tools=[types.Tool(function_declarations=[
+                types.FunctionDeclaration(
+                    name=s["name"], description=s["description"], parameters_json_schema=s["parameters"]
+                ) for s in tool_specs
+            ])],
+            # We run the tool loop ourselves so every call is validated and logged.
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        )
+
+    def _generate(self) -> Turn:
+        try:
+            resp = self.client.models.generate_content(model=self.model, contents=self.contents, config=self.config)
+        except Exception as e:  # network, auth, quota, invalid request
+            raise ProviderError(f"Gemini request failed: {e}") from e
+
+        if not resp.candidates or resp.candidates[0].content is None:
+            reason = getattr(resp, "prompt_feedback", None)
+            raise ProviderError(f"Gemini returned no content (feedback: {reason}).")
+
+        content = resp.candidates[0].content
+        turn = Turn()
+        texts = []
+        for i, part in enumerate(content.parts or []):
+            if part.function_call:
+                fc = part.function_call
+                turn.tool_calls.append(ToolCall(id=fc.id or f"call_{len(self.contents)}_{i}",
+                                                name=fc.name, args=dict(fc.args or {})))
+            elif part.text:
+                texts.append(part.text)
+        turn.text = "\n".join(texts).strip()
+
+        # Record the model's turn in the conversation history.
+        parts = [self.types.Part(function_call=self.types.FunctionCall(name=c.name, args=c.args))
+                 for c in turn.tool_calls]
+        if turn.text:
+            parts.insert(0, self.types.Part(text=turn.text))
+        self.contents.append(self.types.Content(role="model", parts=parts))
+
+        usage = resp.usage_metadata
+        if usage:
+            turn.input_tokens = usage.prompt_token_count or 0
+            turn.output_tokens = usage.candidates_token_count or 0
+        return turn
+
+    def send_user(self, text: str) -> Turn:
+        self.contents.append(self.types.Content(role="user", parts=[self.types.Part(text=text)]))
+        return self._generate()
+
+    def send_tool_results(self, results: list[tuple[ToolCall, dict]]) -> Turn:
+        parts = [
+            self.types.Part(function_response=self.types.FunctionResponse(
+                id=call.id if not call.id.startswith("call_") else None, name=call.name, response=result,
+            ))
+            for call, result in results
+        ]
+        self.contents.append(self.types.Content(role="user", parts=parts))
+        return self._generate()
+
+
+class GeminiProvider:
+    name = "gemini"
+
+    def __init__(self, api_key: str, model: str):
+        from google import genai
+
+        self.model = model
+        self.client = genai.Client(api_key=api_key)
+
+    def start(self, system: str, tool_specs: list[dict], kind: str, goal: str = "") -> GeminiSession:
+        return GeminiSession(self.client, self.model, system, tool_specs)
 
 
 # --------------------------------------------------------------------------
@@ -150,6 +238,9 @@ class ScriptedProvider:
 
 
 def get_provider():
-    if settings.AI_PROVIDER != "scripted":
-        raise ProviderError(f"Unknown AI_PROVIDER {settings.AI_PROVIDER!r}.")
-    return ScriptedProvider()
+    choice = settings.AI_PROVIDER
+    if choice == "scripted" or (choice == "auto" and not settings.GEMINI_API_KEY):
+        return ScriptedProvider()
+    if not settings.GEMINI_API_KEY:
+        raise ProviderError("AI_PROVIDER is 'gemini' but GEMINI_API_KEY is not set.")
+    return GeminiProvider(settings.GEMINI_API_KEY, settings.GEMINI_MODEL)
