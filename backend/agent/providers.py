@@ -74,7 +74,11 @@ class GeminiSession:
             reason = getattr(resp, "prompt_feedback", None)
             raise ProviderError(f"Gemini returned no content (feedback: {reason}).")
 
+        # Append the model's own Content object unchanged: newer Gemini models attach
+        # thought signatures to function-call parts that must be sent back as-is.
         content = resp.candidates[0].content
+        self.contents.append(content)
+
         turn = Turn()
         texts = []
         for i, part in enumerate(content.parts or []):
@@ -82,21 +86,14 @@ class GeminiSession:
                 fc = part.function_call
                 turn.tool_calls.append(ToolCall(id=fc.id or f"call_{len(self.contents)}_{i}",
                                                 name=fc.name, args=dict(fc.args or {})))
-            elif part.text:
+            elif part.text and not getattr(part, "thought", False):
                 texts.append(part.text)
         turn.text = "\n".join(texts).strip()
-
-        # Record the model's turn in the conversation history.
-        parts = [self.types.Part(function_call=self.types.FunctionCall(name=c.name, args=c.args))
-                 for c in turn.tool_calls]
-        if turn.text:
-            parts.insert(0, self.types.Part(text=turn.text))
-        self.contents.append(self.types.Content(role="model", parts=parts))
 
         usage = resp.usage_metadata
         if usage:
             turn.input_tokens = usage.prompt_token_count or 0
-            turn.output_tokens = usage.candidates_token_count or 0
+            turn.output_tokens = (usage.candidates_token_count or 0) + (getattr(usage, "thoughts_token_count", 0) or 0)
         return turn
 
     def send_user(self, text: str) -> Turn:
