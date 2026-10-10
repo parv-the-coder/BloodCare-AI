@@ -1,6 +1,8 @@
 import pytest
+from google.genai import types
 
 from agent.models import AgentRun, OutreachDraft, Proposal
+from agent.providers import GeminiSession, ToolCall
 from agent.runner import run_agent
 from agent.tools import COPILOT_TOOLS, ToolContext, execute, find_eligible_donors, propose_request_decision
 from bloodbank.models import BloodStock
@@ -96,3 +98,65 @@ def test_accepting_proposal_goes_through_service(admin_user, queue, client_for):
     assert queue["routine"].status == "approved"
     assert BloodStock.objects.get(blood_group="A+").units == 7
     assert c.post(f"/api/agent/proposals/{p.pk}/accept").status_code == 409  # not twice
+
+
+# ---------------------------------------------------------------- Gemini adapter (no network)
+
+class FakeModels:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def generate_content(self, *, model, contents, config):
+        self.calls.append(list(contents))
+        return self.responses.pop(0)
+
+
+class FakeClient:
+    def __init__(self, responses):
+        self.models = FakeModels(responses)
+
+
+def _resp(parts):
+    return types.GenerateContentResponse(
+        candidates=[types.Candidate(content=types.Content(role="model", parts=parts))],
+        usage_metadata=types.GenerateContentResponseUsageMetadata(prompt_token_count=100, candidates_token_count=20),
+    )
+
+
+def test_gemini_session_tool_round_trip():
+    call_part = types.Part(function_call=types.FunctionCall(id="abc", name="get_stock_levels", args={}),
+                           thought_signature=b"sig")
+    client = FakeClient([_resp([call_part]), _resp([types.Part(text="All good.")])])
+    s = GeminiSession(client, "gemini-test", "system", [t.spec() for t in COPILOT_TOOLS])
+
+    turn = s.send_user("triage")
+    assert [c.name for c in turn.tool_calls] == ["get_stock_levels"] and turn.input_tokens == 100
+
+    turn = s.send_tool_results([(ToolCall("abc", "get_stock_levels", {}), {"stock": []})])
+    assert turn.text == "All good." and not turn.tool_calls
+
+    sent = client.models.calls[1]
+    # The model's own content (with its thought signature) is sent back unchanged.
+    assert sent[1].parts[0].thought_signature == b"sig"
+    fr = sent[2].parts[0].function_response
+    assert fr.name == "get_stock_levels" and fr.id == "abc"
+
+
+@pytest.mark.django_db
+def test_gemini_failure_is_recorded_not_raised(admin_user, settings, monkeypatch):
+    from agent import runner
+
+    class Boom:
+        name, model = "gemini", "gemini-test"
+
+        def start(self, *a, **k):
+            class S:
+                def send_user(self, text):
+                    from agent.providers import ProviderError
+                    raise ProviderError("quota exceeded")
+            return S()
+
+    monkeypatch.setattr(runner, "get_provider", lambda: Boom())
+    run = run_agent(AgentRun.Kind.COPILOT, admin_user, "triage")
+    assert run.state == "failed" and "quota" in run.error
