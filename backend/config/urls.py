@@ -29,6 +29,7 @@ api_patterns = [
     re_path(r"^agent/proposals/(?P<pk>\d+)/(?P<decision>accept|dismiss)$", agent_api.review_proposal),
     path("agent/outreach", agent_api.outreach),
     re_path(r"^agent/outreach/(?P<pk>\d+)/(?P<decision>approve|discard)$", agent_api.review_outreach),
+    path("assistant/chat", agent_api.AssistantView.as_view()),
 ]
 
 urlpatterns = [

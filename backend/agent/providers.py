@@ -15,6 +15,7 @@ offline) when no API key is configured.
 from __future__ import annotations
 
 import itertools
+import re
 from dataclasses import dataclass, field
 from typing import Any, Generator
 
@@ -203,6 +204,41 @@ def copilot_policy(goal: str) -> Policy:
     yield "\n".join(summary)
 
 
+def assistant_policy(goal: str) -> Policy:
+    """Answer common donor/patient questions with keyword routing over the read-only tools."""
+    q = goal.lower()
+    (me,) = (yield [_call("get_my_profile")])
+    group = me.get("blood_group")
+    if not group:
+        yield "I couldn't find a donor or patient profile on your account."
+        return
+
+    if re.search(r"eligib|can i donate|when can i|next donation", q):
+        (e,) = (yield [_call("check_my_eligibility")])
+        if "error" in e:
+            yield e["error"]
+        elif e["eligible"]:
+            yield f"Yes, you can donate today{', ' + me['first_name'] if me['first_name'] else ''}. Thank you for helping!"
+        else:
+            nxt = f" You can donate again from {e['next_eligible_date']}." if e["next_eligible_date"] else ""
+            yield "You can't donate just yet: " + " ".join(e["reasons"]) + nxt
+    elif re.search(r"availab|stock|in stock|is there", q):
+        (a,) = (yield [_call("get_availability", blood_group=group)])
+        parts = [f"{s['blood_group']}: {s['level']}" for s in a["compatible_supply"]]
+        yield f"Blood you can receive as {group}: " + ", ".join(parts) + "."
+    elif re.search(r"status|my request|my donation|history", q):
+        (act,) = (yield [_call("list_my_activity")])
+        reqs = act.get("requests", [])
+        dons = act.get("donations", [])
+        bits = [f"request #{r['request_id']} is {r['status']}" for r in reqs[:3]]
+        bits += [f"donation #{d['donation_id']} is {d['status']}" for d in dons[:3]]
+        yield ("Your latest activity: " + "; ".join(bits) + ".") if bits else "You have no requests or donations yet."
+    else:
+        (c,) = (yield [_call("get_compatibility", blood_group=group)])
+        yield (f"As {group}, you can receive from {', '.join(c['can_receive_from'])} "
+               f"and donate to {', '.join(c['can_donate_to'])}.")
+
+
 class ScriptedSession:
     def __init__(self, policy: Policy):
         self.policy = policy
@@ -230,7 +266,7 @@ class ScriptedProvider:
     model = "rule-based-policy-v1"
 
     def start(self, system: str, tool_specs: list[dict], kind: str, goal: str = "") -> ScriptedSession:
-        policy = copilot_policy(goal)
+        policy = copilot_policy(goal) if kind == "copilot" else assistant_policy(goal)
         return ScriptedSession(policy)
 
 

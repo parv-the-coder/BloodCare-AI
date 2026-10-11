@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from .models import AgentRun, AgentStep
 from .providers import ProviderError, get_provider
-from .tools import COPILOT_TOOLS, ToolContext, execute, today_iso
+from .tools import ASSISTANT_TOOLS, COPILOT_TOOLS, ToolContext, execute, today_iso
 
 log = logging.getLogger(__name__)
 
@@ -36,11 +36,16 @@ Rules:
   outreach message per group. Never include medical advice or personal data in messages.
 - Finish with a brief summary for the admin: what you proposed and why, and what needs attention."""
 
+ASSISTANT_SYSTEM = """You are BloodCare's assistant for donors and patients. Today is {today}.
+Answer the signed-in user's question using the tools, briefly and kindly, in plain language.
+Use only facts from tool results. You cannot change anything. You do not give medical advice:
+for health questions, suggest speaking to a doctor or the blood bank staff."""
+
 
 def run_agent(kind: str, user, goal: str) -> AgentRun:
-    tools = COPILOT_TOOLS
+    tools = COPILOT_TOOLS if kind == AgentRun.Kind.COPILOT else ASSISTANT_TOOLS
     by_name = {t.name: t for t in tools}
-    system = COPILOT_SYSTEM.format(today=today_iso())
+    system = (COPILOT_SYSTEM if kind == AgentRun.Kind.COPILOT else ASSISTANT_SYSTEM).format(today=today_iso())
 
     try:
         provider = get_provider()

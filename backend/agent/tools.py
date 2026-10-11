@@ -23,8 +23,8 @@ from django.conf import settings
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from accounts.models import DonorProfile, User
-from bloodbank.blood import BLOOD_GROUPS, can_receive, compatible_donor_groups, validate_group
+from accounts.models import DonorProfile, PatientProfile, User
+from bloodbank.blood import BLOOD_GROUPS, can_receive, compatible_donor_groups, recipients_for, validate_group
 from bloodbank.eligibility import check_donor
 from bloodbank.models import BloodRequest, BloodStock, Donation, Status
 
@@ -249,6 +249,85 @@ COPILOT_TOOLS = [
              "message": {"type": "string", "description": "Short, polite, no medical claims; under 600 characters."},
          }, ["blood_group", "donor_ids", "message"]),
          draft_donor_outreach),
+]
+
+
+# --------------------------------------------------------------------------
+# Donor / patient assistant tools (read-only, scoped to the signed-in user)
+# --------------------------------------------------------------------------
+
+def _profile(user: User):
+    if user.role == User.Role.DONOR:
+        return DonorProfile.objects.filter(user=user).first()
+    if user.role == User.Role.PATIENT:
+        return PatientProfile.objects.filter(user=user).first()
+    return None
+
+
+def get_my_profile(ctx: ToolContext) -> dict:
+    p = _profile(ctx.user)
+    if not p:
+        return {"role": ctx.user.role, "profile": None}
+    out = {"role": ctx.user.role, "first_name": ctx.user.first_name, "blood_group": p.blood_group, "age": p.age}
+    if isinstance(p, DonorProfile):
+        out["last_donation_date"] = p.last_donation_date.isoformat() if p.last_donation_date else None
+    return out
+
+
+def check_my_eligibility(ctx: ToolContext) -> dict:
+    p = _profile(ctx.user)
+    if not isinstance(p, DonorProfile):
+        return {"error": "Only donor accounts have donation eligibility."}
+    result = check_donor(p).as_dict()
+    result["donation_interval_days"] = settings.DONATION_INTERVAL_DAYS
+    return result
+
+
+def get_compatibility(ctx: ToolContext, blood_group: str) -> dict:
+    try:
+        g = validate_group(blood_group)
+    except ValueError as e:
+        return {"error": str(e)}
+    return {"blood_group": g, "can_receive_from": compatible_donor_groups(g), "can_donate_to": recipients_for(g)}
+
+
+def get_availability(ctx: ToolContext, blood_group: str) -> dict:
+    """Coarse availability (not exact counts) of blood a patient of this group could receive."""
+    try:
+        g = validate_group(blood_group)
+    except ValueError as e:
+        return {"error": str(e)}
+    stock = _stock_map()
+    threshold = settings.LOW_STOCK_THRESHOLD
+
+    def level(u: int) -> str:
+        return "none" if u == 0 else "low" if u < threshold else "available"
+
+    return {"recipient_group": g, "compatible_supply": [{"blood_group": x, "level": level(stock[x])}
+                                                         for x in compatible_donor_groups(g)]}
+
+
+def list_my_activity(ctx: ToolContext) -> dict:
+    reqs = BloodRequest.objects.filter(requested_by=ctx.user)[:10]
+    out = {"requests": [{"request_id": r.pk, "blood_group": r.blood_group, "units": r.units, "status": r.status,
+                         "created": r.created_at.date().isoformat()} for r in reqs]}
+    p = _profile(ctx.user)
+    if isinstance(p, DonorProfile):
+        out["donations"] = [{"donation_id": d.pk, "units": d.units, "status": d.status,
+                             "created": d.created_at.date().isoformat()} for d in p.donations.all()[:10]]
+    return out
+
+
+ASSISTANT_TOOLS = [
+    Tool("get_my_profile", "The signed-in user's role, first name, blood group and age.", _obj(), get_my_profile),
+    Tool("check_my_eligibility", "Whether the signed-in donor can donate today, and if not, why and from when.",
+         _obj(), check_my_eligibility),
+    Tool("get_compatibility", "Which groups a blood group can receive from and donate to.",
+         _obj({"blood_group": GROUP_ENUM}, ["blood_group"]), get_compatibility),
+    Tool("get_availability", "Coarse stock level (none/low/available) of every group a patient could receive.",
+         _obj({"blood_group": GROUP_ENUM}, ["blood_group"]), get_availability),
+    Tool("list_my_activity", "The signed-in user's recent blood requests and donations with their status.",
+         _obj(), list_my_activity),
 ]
 
 

@@ -5,7 +5,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.api import IsBankAdmin
+from accounts.api import HasRole, IsBankAdmin
 from bloodbank import services
 from bloodbank.models import Status
 
@@ -149,4 +149,22 @@ def review_outreach(request, pk, decision):
         d.message = msg[:1000]  # admin may edit before approving
     d.save()
     return Response(OutreachSerializer(d).data)
+
+
+class ChatSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=500)
+
+
+class AssistantView(APIView):
+    permission_classes = [HasRole.of("donor", "patient")]
+
+    def post(self, request):
+        s = ChatSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        run = run_agent(AgentRun.Kind.ASSISTANT, request.user, s.validated_data["message"])
+        return Response({
+            "run_id": run.pk, "state": run.state, "provider": run.provider,
+            "answer": run.final_answer or run.error,
+            "tools_used": list(run.steps.filter(type="tool_call").values_list("tool_name", flat=True)),
+        }, status=201)
 
