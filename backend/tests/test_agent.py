@@ -100,6 +100,15 @@ def test_accepting_proposal_goes_through_service(admin_user, queue, client_for):
     assert c.post(f"/api/agent/proposals/{p.pk}/accept").status_code == 409  # not twice
 
 
+@pytest.mark.django_db
+def test_assistant_answers_from_tools(make_donor):
+    donor = make_donor("asker", group="B+", last_donation_days=10)
+    run = run_agent(AgentRun.Kind.ASSISTANT, donor.user, "When can I donate again?")
+    assert run.state == "completed"
+    assert "can't donate just yet" in run.final_answer
+    assert run.steps.filter(tool_name="check_my_eligibility").exists()
+
+
 # ---------------------------------------------------------------- Gemini adapter (no network)
 
 class FakeModels:

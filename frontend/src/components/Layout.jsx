@@ -12,7 +12,7 @@ const adminLinks = [
 
 export default function Layout() {
   const { user, logout } = useAuth()
-  const links = user?.role === 'admin' ? adminLinks : [['/me', 'My dashboard']]
+  const links = user?.role === 'admin' ? adminLinks : [['/me', 'My dashboard'], ['/me/assistant', 'AI Assistant']]
 
   return (
     <div className="min-h-screen">

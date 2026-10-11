@@ -11,6 +11,7 @@ import AdminDonations from './pages/AdminDonations'
 import AdminStock from './pages/AdminStock'
 import AdminPeople from './pages/AdminPeople'
 import UserHome from './pages/UserHome'
+import Assistant from './pages/Assistant'
 
 function RequireRole({ roles, children }) {
   const { user, loading } = useAuth()
@@ -43,6 +44,7 @@ export default function App() {
       </Route>
       <Route element={<RequireRole roles={['donor', 'patient']}><Layout /></RequireRole>}>
         <Route path="/me" element={<UserHome />} />
+        <Route path="/me/assistant" element={<Assistant />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

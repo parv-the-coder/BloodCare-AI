@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import {
@@ -118,7 +119,8 @@ export default function UserHome() {
   return (
     <>
       <PageHeader title={`Hello, ${user.first_name || user.username}`}
-        subtitle={<span className="inline-flex items-center gap-2">{user.role === 'donor' ? 'Donor' : 'Patient'} · <BloodGroup group={p.blood_group} /> · age {p.age}</span>} />
+        subtitle={<span className="inline-flex items-center gap-2">{user.role === 'donor' ? 'Donor' : 'Patient'} · <BloodGroup group={p.blood_group} /> · age {p.age}</span>}
+        actions={<Link to="/me/assistant" className="btn-secondary">Ask the AI assistant</Link>} />
       <div className="mb-4"><Notice message={notice} onClose={() => setNotice('')} /></div>
 
       <div className="grid gap-6 lg:grid-cols-2">
