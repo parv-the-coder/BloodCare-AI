@@ -63,6 +63,16 @@ def test_propose_tool_validates_input(admin_user, queue):
 
 
 @pytest.mark.django_db
+def test_execute_rejects_bad_arguments(admin_user):
+    run = AgentRun.objects.create(kind="copilot", started_by=admin_user, goal="t", provider="test")
+    ctx = ToolContext(run=run, user=admin_user)
+    tool = next(t for t in COPILOT_TOOLS if t.name == "get_compatible_supply")
+    assert "Missing" in execute(tool, ctx, {})["error"]
+    assert "Unknown argument" in execute(tool, ctx, {"recipient_group": "A+", "drop_table": True})["error"]
+    assert "error" in execute(tool, ctx, {"recipient_group": "Z+"})
+
+
+@pytest.mark.django_db
 def test_eligible_donor_search_hides_contact_details(admin_user, make_donor):
     make_donor("ok_donor", group="O-", last_donation_days=200)
     make_donor("too_soon", group="O-", last_donation_days=20)

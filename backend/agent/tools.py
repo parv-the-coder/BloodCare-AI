@@ -333,6 +333,13 @@ ASSISTANT_TOOLS = [
 
 def execute(tool: Tool, ctx: ToolContext, args: dict[str, Any]) -> dict:
     """Run a tool, turning bad arguments or unexpected errors into a readable error for the model."""
+    allowed = set(tool.parameters.get("properties", {}))
+    unknown = set(args) - allowed
+    if unknown:
+        return {"error": f"Unknown argument(s) {sorted(unknown)} for {tool.name}."}
+    missing = [k for k in tool.parameters.get("required", []) if k not in args]
+    if missing:
+        return {"error": f"Missing required argument(s) {missing} for {tool.name}."}
     try:
         return tool.handler(ctx, **args)
     except Exception as e:  # noqa: BLE001 - surfaced to the model and logged in the step
