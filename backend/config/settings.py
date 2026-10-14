@@ -109,6 +109,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_THROTTLE_RATES": {
+        "agent": os.environ.get("AGENT_THROTTLE_RATE", "20/hour"),
+        "assistant": os.environ.get("ASSISTANT_THROTTLE_RATE", "60/hour"),
+        "auth": os.environ.get("AUTH_THROTTLE_RATE", "30/hour"),
+    },
 }
 
 SIMPLE_JWT = {

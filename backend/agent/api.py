@@ -1,8 +1,9 @@
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.api import HasRole, IsBankAdmin
@@ -65,6 +66,8 @@ class GoalSerializer(serializers.Serializer):
 
 class CopilotRunView(APIView):
     permission_classes = [IsBankAdmin]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "agent"
 
     def get(self, request):
         runs = AgentRun.objects.filter(kind=AgentRun.Kind.COPILOT)[:20]
@@ -157,6 +160,8 @@ class ChatSerializer(serializers.Serializer):
 
 class AssistantView(APIView):
     permission_classes = [HasRole.of("donor", "patient")]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "assistant"
 
     def post(self, request):
         s = ChatSerializer(data=request.data)

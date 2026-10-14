@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.urls import include, path, re_path
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from accounts import api as accounts_api
 from agent import api as agent_api
@@ -10,7 +10,7 @@ from bloodbank import api as bank_api
 api_patterns = [
     # auth
     path("auth/register", accounts_api.RegisterView.as_view()),
-    path("auth/token", TokenObtainPairView.as_view()),
+    path("auth/token", accounts_api.LoginView.as_view()),
     path("auth/token/refresh", TokenRefreshView.as_view()),
     path("auth/me", accounts_api.MeView.as_view()),
     # blood bank

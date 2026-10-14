@@ -5,6 +5,7 @@ from django.db import transaction
 from rest_framework import permissions, serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from bloodbank.blood import BLOOD_GROUPS
 from bloodbank.eligibility import check_donor
@@ -92,12 +93,17 @@ def profile_payload(user: User) -> dict | None:
 
 class RegisterView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_scope = "auth"
 
     def post(self, request):
         s = RegisterSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         user = s.save()
         return Response({"id": user.pk, "username": user.username, "role": user.role}, status=status.HTTP_201_CREATED)
+
+
+class LoginView(TokenObtainPairView):
+    throttle_scope = "auth"
 
 
 class MeView(APIView):
