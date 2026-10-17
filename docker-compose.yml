@@ -1,0 +1,29 @@
+# Local production-like stack: `docker compose up --build`, then open http://localhost:8000
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: bloodcare
+      POSTGRES_USER: bloodcare
+      POSTGRES_PASSWORD: bloodcare-local
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bloodcare"]
+      interval: 2s
+      retries: 20
+
+  web:
+    build: .
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://bloodcare:bloodcare-local@db:5432/bloodcare
+      DJANGO_SECRET_KEY: local-compose-key-not-for-production-0123456789abcdef
+      DJANGO_SECURE_SSL_REDIRECT: "0"
+      SEED_DEMO: "1"
+      AI_PROVIDER: auto
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
+volumes:
+  pgdata:
