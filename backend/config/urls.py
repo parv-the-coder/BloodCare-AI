@@ -1,10 +1,17 @@
 from django.contrib import admin
+from django.http import HttpResponse
+from django.template.loader import render_to_string
 from django.urls import include, path, re_path
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from accounts import api as accounts_api
 from agent import api as agent_api
 from bloodbank import api as bank_api
+
+
+def spa(request):
+    """Serve the React app's index.html for every non-API route (client-side routing)."""
+    return HttpResponse(render_to_string("index.html", request=request))
 
 
 api_patterns = [
@@ -35,4 +42,5 @@ api_patterns = [
 urlpatterns = [
     path("django-admin/", admin.site.urls),
     path("api/", include(api_patterns)),
+    re_path(r"^(?!api/|django-admin/|static/).*$", spa),
 ]
