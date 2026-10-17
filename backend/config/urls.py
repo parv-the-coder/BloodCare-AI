@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.http import HttpResponse
+from django.template import TemplateDoesNotExist
 from django.template.loader import render_to_string
 from django.urls import include, path, re_path
 from rest_framework_simplejwt.views import TokenRefreshView
@@ -11,7 +12,13 @@ from bloodbank import api as bank_api
 
 def spa(request):
     """Serve the React app's index.html for every non-API route (client-side routing)."""
-    return HttpResponse(render_to_string("index.html", request=request))
+    try:
+        return HttpResponse(render_to_string("index.html", request=request))
+    except TemplateDoesNotExist:
+        return HttpResponse(
+            "Frontend not built. Run `npm run build` in frontend/, or use the Vite dev server on :5173.",
+            status=503, content_type="text/plain",
+        )
 
 
 api_patterns = [
