@@ -22,6 +22,7 @@ def spa(request):
 
 
 api_patterns = [
+    path("health", agent_api.health),
     # auth
     path("auth/register", accounts_api.RegisterView.as_view()),
     path("auth/token", accounts_api.LoginView.as_view()),

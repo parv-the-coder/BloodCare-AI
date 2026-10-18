@@ -61,3 +61,9 @@ def test_insufficient_stock_is_409(patient, admin_user, make_request, stock, cli
     stock(A_pos=1)
     req = make_request(patient, "A+", units=3)
     assert client_for(admin_user).post(f"/api/requests/{req.pk}/approve").status_code == 409
+
+
+@pytest.mark.django_db
+def test_health(client_for):
+    r = client_for().get("/api/health")
+    assert r.status_code == 200 and r.data["ai_provider"] == "scripted"

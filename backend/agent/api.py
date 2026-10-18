@@ -11,6 +11,7 @@ from bloodbank import services
 from bloodbank.models import Status
 
 from .models import AgentRun, OutreachDraft, Proposal
+from .providers import get_provider
 from .runner import run_agent
 
 DEFAULT_COPILOT_GOAL = "Triage all pending blood requests against current stock and prepare outreach for low-stock groups."
@@ -173,3 +174,21 @@ class AssistantView(APIView):
             "tools_used": list(run.steps.filter(type="tool_call").values_list("tool_name", flat=True)),
         }, status=201)
 
+
+@api_view(["GET"])
+@permission_classes([])
+def health(request):
+    """Liveness/readiness for Render: checks the database and reports which AI provider is active."""
+    from django.db import connection
+
+    try:
+        with connection.cursor() as c:
+            c.execute("SELECT 1")
+        db = "ok"
+    except Exception as e:  # noqa: BLE001
+        return Response({"status": "error", "database": str(e)}, status=503)
+    try:
+        provider = get_provider().name
+    except Exception as e:  # noqa: BLE001
+        provider = f"misconfigured: {e}"
+    return Response({"status": "ok", "database": db, "ai_provider": provider})
