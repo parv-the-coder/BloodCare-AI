@@ -120,6 +120,14 @@ STORAGES = {
 # The Vite build (index.html + /assets/*) is served from the site root by WhiteNoise.
 WHITENOISE_ROOT = FRONTEND_DIST if FRONTEND_DIST.exists() else None
 
+
+def _hashed_vite_asset(path: str, url: str) -> bool:
+    # Vite puts a content hash in every /assets/ filename, so those can be cached forever.
+    return url.startswith("/assets/")
+
+
+WHITENOISE_IMMUTABLE_FILE_TEST = _hashed_vite_asset
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
