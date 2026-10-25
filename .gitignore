@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Interview prep notes: personal, never committed
+doc/
+
 # Python
 .venv/
 __pycache__/

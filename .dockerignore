@@ -1,6 +1,7 @@
 .git
 .venv
 .env
+doc
 **/__pycache__
 **/*.pyc
 backend/db.sqlite3
