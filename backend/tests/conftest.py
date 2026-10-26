@@ -4,7 +4,16 @@ from datetime import date, timedelta
 import pytest
 
 os.environ.setdefault("DJANGO_DEBUG", "1")
-os.environ["AI_PROVIDER"] = "scripted"  # tests never call a real model
+
+
+@pytest.fixture(autouse=True)
+def _never_call_a_real_model(settings):
+    """Tests must never reach a real LLM, even when a developer's .env holds a key.
+
+    (Setting os.environ here is too late: pytest-django loads settings before this file.)
+    """
+    settings.AI_PROVIDER = "scripted"
+    settings.GEMINI_API_KEY = ""
 
 
 @pytest.fixture
