@@ -19,7 +19,9 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-flash-latest
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODELS
+        value: gemini-3.5-flash
       - key: SEED_DEMO
         value: "1"             # creates demo accounts so visitors can try the app
       - key: DEMO_PASSWORD

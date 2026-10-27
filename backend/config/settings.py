@@ -170,7 +170,13 @@ LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
 # present, otherwise the deterministic scripted provider, so the app never breaks.
 AI_PROVIDER = os.environ.get("AI_PROVIDER", "auto")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+# Verified against the Gemini API. Free-tier models often return 503
+# under load, so the runner retries and then falls back down this list.
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_FALLBACK_MODELS = [
+    m.strip() for m in os.environ.get("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash").split(",") if m.strip()
+]
+GEMINI_TIMEOUT_SECONDS = int(os.environ.get("GEMINI_TIMEOUT_SECONDS", "40"))
 AGENT_MAX_STEPS = int(os.environ.get("AGENT_MAX_STEPS", "20"))
 
 LOGGING = {

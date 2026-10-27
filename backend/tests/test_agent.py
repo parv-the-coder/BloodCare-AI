@@ -179,3 +179,56 @@ def test_gemini_failure_is_recorded_not_raised(admin_user, settings, monkeypatch
     monkeypatch.setattr(runner, "get_provider", lambda: Boom())
     run = run_agent(AgentRun.Kind.COPILOT, admin_user, "triage")
     assert run.state == "failed" and "quota" in run.error
+
+
+class FlakyError(Exception):
+    def __init__(self, code):
+        super().__init__(f"HTTP {code}")
+        self.code = code
+
+
+class ScriptedModels:
+    """Raises the queued errors per model, then returns a text response."""
+
+    def __init__(self, plan):
+        self.plan = {m: list(v) for m, v in plan.items()}
+        self.calls = []
+
+    def generate_content(self, *, model, contents, config):
+        self.calls.append(model)
+        step = self.plan[model].pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+
+def _session(plan, models):
+    client = FakeClient([])
+    client.models = ScriptedModels(plan)
+    return client, GeminiSession(client, models, "system", [], retries=2, sleep=lambda s: None)
+
+
+def test_gemini_retries_transient_errors_then_succeeds():
+    ok = _resp([types.Part(text="fine")])
+    client, s = _session({"a": [FlakyError(503), FlakyError(429), ok]}, ["a", "b"])
+    assert s.send_user("hi").text == "fine"
+    assert client.models.calls == ["a", "a", "a"] and s.model == "a"
+
+
+def test_gemini_falls_back_to_next_model_and_sticks_to_it():
+    ok = _resp([types.Part(text="from b")])
+    client, s = _session({"a": [FlakyError(503)] * 3, "b": [ok, _resp([types.Part(text="again b")])]}, ["a", "b"])
+    assert s.send_user("hi").text == "from b"
+    assert s.send_user("more").text == "again b"
+    assert client.models.calls == ["a", "a", "a", "b", "b"]  # never goes back to "a" once locked
+
+
+def test_gemini_unknown_model_is_skipped_but_bad_request_fails_fast():
+    from agent.providers import ProviderError
+
+    client, s = _session({"gone": [FlakyError(404)], "b": [_resp([types.Part(text="ok")])]}, ["gone", "b"])
+    assert s.send_user("hi").text == "ok"
+    client, s = _session({"a": [FlakyError(400)], "b": []}, ["a", "b"])
+    with pytest.raises(ProviderError):
+        s.send_user("hi")
+    assert client.models.calls == ["a"]

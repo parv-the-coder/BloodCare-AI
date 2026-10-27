@@ -15,7 +15,9 @@ offline) when no API key is configured.
 from __future__ import annotations
 
 import itertools
+import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Generator
 
@@ -35,23 +37,40 @@ class Turn:
     tool_calls: list[ToolCall] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
+    finish_reason: str = ""
+
+    @property
+    def empty(self) -> bool:
+        return not self.text and not self.tool_calls
 
 
 class ProviderError(Exception):
     pass
 
 
+log = logging.getLogger(__name__)
+
+
 # --------------------------------------------------------------------------
 # Gemini
 # --------------------------------------------------------------------------
 
+RETRYABLE_CODES = {429, 500, 502, 503, 504}
+BACKOFF_SECONDS = (1.0, 2.5, 5.0)
+
+
 class GeminiSession:
-    def __init__(self, client, model: str, system: str, tool_specs: list[dict]):
+    def __init__(self, client, models: list[str] | str, system: str, tool_specs: list[dict],
+                 retries: int = 2, sleep=time.sleep):
         from google.genai import types
 
         self.types = types
         self.client = client
-        self.model = model
+        self.models = [models] if isinstance(models, str) else list(models)
+        self.model = self.models[0]
+        self.locked = False
+        self.retries = retries
+        self.sleep = sleep
         self.contents: list = []
         self.config = types.GenerateContentConfig(
             system_instruction=system,
@@ -65,11 +84,40 @@ class GeminiSession:
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
 
+    def _call_model(self):
+        """Call Gemini with retries on transient errors and fallback across models.
+
+        Free-tier models regularly answer 503 ("high demand") or 429. Until a model
+        has answered once, each model in the list is tried in turn; after that the
+        session stays on that model, because its thought signatures are only valid
+        for the model that produced them.
+        """
+        candidates = [self.model] if self.locked else self.models
+        errors = []
+        for model in candidates:
+            for attempt in range(self.retries + 1):
+                started = time.monotonic()
+                try:
+                    resp = self.client.models.generate_content(model=model, contents=self.contents, config=self.config)
+                    log.info("gemini %s ok in %.1fs", model, time.monotonic() - started)
+                    self.model, self.locked = model, True
+                    return resp
+                except Exception as e:  # noqa: BLE001 - classified below
+                    code = getattr(e, "code", None)
+                    log.warning("gemini %s failed in %.1fs: %s", model, time.monotonic() - started, code or type(e).__name__)
+                    errors.append(f"{model}: {code or type(e).__name__}")
+                    if code in RETRYABLE_CODES or code is None:
+                        if attempt < self.retries:
+                            self.sleep(BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)])
+                            continue
+                        break  # retries exhausted: try the next model
+                    if code == 404 and not self.locked:
+                        break  # model not available to this key: try the next one
+                    raise ProviderError(f"Gemini request failed ({model}): {e}") from e
+        raise ProviderError("Gemini is unavailable right now (" + "; ".join(errors[-4:]) + "). Try again shortly.")
+
     def _generate(self) -> Turn:
-        try:
-            resp = self.client.models.generate_content(model=self.model, contents=self.contents, config=self.config)
-        except Exception as e:  # network, auth, quota, invalid request
-            raise ProviderError(f"Gemini request failed: {e}") from e
+        resp = self._call_model()
 
         if not resp.candidates or resp.candidates[0].content is None:
             reason = getattr(resp, "prompt_feedback", None)
@@ -77,10 +125,14 @@ class GeminiSession:
 
         # Append the model's own Content object unchanged: newer Gemini models attach
         # thought signatures to function-call parts that must be sent back as-is.
+        # An empty reply is not added: a model turn with no parts breaks the next request.
         content = resp.candidates[0].content
-        self.contents.append(content)
+        if content.parts:
+            self.contents.append(content)
 
         turn = Turn()
+        reason = resp.candidates[0].finish_reason
+        turn.finish_reason = getattr(reason, "name", str(reason or ""))
         texts = []
         for i, part in enumerate(content.parts or []):
             if part.function_call:
@@ -115,14 +167,18 @@ class GeminiSession:
 class GeminiProvider:
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str):
+    def __init__(self, api_key: str, models: list[str], timeout_s: int = 40):
         from google import genai
+        from google.genai import types
 
-        self.model = model
-        self.client = genai.Client(api_key=api_key)
+        self.models = models
+        self.model = models[0]
+        # A hard per-request timeout: a hung call is retried or falls back to the next
+        # model instead of holding the web worker until Gunicorn kills it.
+        self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=timeout_s * 1000))
 
     def start(self, system: str, tool_specs: list[dict], kind: str, goal: str = "") -> GeminiSession:
-        return GeminiSession(self.client, self.model, system, tool_specs)
+        return GeminiSession(self.client, self.models, system, tool_specs)
 
 
 # --------------------------------------------------------------------------
@@ -276,4 +332,5 @@ def get_provider():
         return ScriptedProvider()
     if not settings.GEMINI_API_KEY:
         raise ProviderError("AI_PROVIDER is 'gemini' but GEMINI_API_KEY is not set.")
-    return GeminiProvider(settings.GEMINI_API_KEY, settings.GEMINI_MODEL)
+    models = [settings.GEMINI_MODEL] + [m for m in settings.GEMINI_FALLBACK_MODELS if m != settings.GEMINI_MODEL]
+    return GeminiProvider(settings.GEMINI_API_KEY, models, settings.GEMINI_TIMEOUT_SECONDS)
