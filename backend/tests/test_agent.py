@@ -232,3 +232,33 @@ def test_gemini_unknown_model_is_skipped_but_bad_request_fails_fast():
     with pytest.raises(ProviderError):
         s.send_user("hi")
     assert client.models.calls == ["a"]
+
+
+@pytest.mark.django_db
+def test_runner_nudges_model_after_empty_reply(admin_user, monkeypatch):
+    from agent import runner
+    from agent.providers import Turn
+
+    class Session:
+        def __init__(self):
+            self.inputs = []
+            self.replies = [Turn(finish_reason="MALFORMED_FUNCTION_CALL"), Turn(text="Done after nudge.")]
+
+        def send_user(self, text):
+            self.inputs.append(text)
+            return self.replies.pop(0)
+
+    session = Session()
+
+    class Provider:
+        name, model = "gemini", "gemini-test"
+
+        def start(self, *a, **k):
+            return session
+
+    monkeypatch.setattr(runner, "get_provider", lambda: Provider())
+    run = run_agent(AgentRun.Kind.COPILOT, admin_user, "triage")
+    assert run.state == "completed" and run.final_answer == "Done after nudge."
+    assert session.inputs[1] == runner.CONTINUE_NUDGE
+    step = run.steps.get(type="error")
+    assert step.content["finish_reason"] == "MALFORMED_FUNCTION_CALL"

@@ -42,6 +42,13 @@ Use only facts from tool results. You cannot change anything. You do not give me
 for health questions, suggest speaking to a doctor or the blood bank staff."""
 
 
+MAX_EMPTY_NUDGES = 2
+CONTINUE_NUDGE = (
+    "Your previous reply was empty. Continue the task from where you stopped: call the tools you still "
+    "need (for example propose_request_decision or draft_donor_outreach), then give your final summary."
+)
+
+
 def run_agent(kind: str, user, goal: str) -> AgentRun:
     tools = COPILOT_TOOLS if kind == AgentRun.Kind.COPILOT else ASSISTANT_TOOLS
     by_name = {t.name: t for t in tools}
@@ -57,12 +64,14 @@ def run_agent(kind: str, user, goal: str) -> AgentRun:
                                   model=getattr(provider, "model", ""))
     ctx = ToolContext(run=run, user=user)
     index = 0
+    session = None
 
     def record(step_type: str, content: dict, tool_name: str = "") -> None:
         nonlocal index
         AgentStep.objects.create(run=run, index=index, type=step_type, tool_name=tool_name, content=content)
         index += 1
 
+    nudges = 0
     try:
         session = provider.start(system, [t.spec() for t in tools], kind=kind, goal=goal)
         turn = session.send_user(goal)
@@ -71,6 +80,14 @@ def run_agent(kind: str, user, goal: str) -> AgentRun:
             run.output_tokens += turn.output_tokens
             if turn.text and turn.tool_calls:
                 record(AgentStep.Type.THOUGHT, {"text": turn.text})
+            if turn.empty and nudges < MAX_EMPTY_NUDGES:
+                # Models occasionally return nothing (e.g. a malformed function call).
+                # Log it and ask the model to carry on instead of ending the run silently.
+                nudges += 1
+                record(AgentStep.Type.ERROR, {"error": "empty model reply", "finish_reason": turn.finish_reason,
+                                              "action": f"nudged model to continue ({nudges}/{MAX_EMPTY_NUDGES})"})
+                turn = session.send_user(CONTINUE_NUDGE)
+                continue
             if not turn.tool_calls:
                 run.final_answer = turn.text or "(The model returned no answer.)"
                 run.state = AgentRun.State.COMPLETED
@@ -95,6 +112,8 @@ def run_agent(kind: str, user, goal: str) -> AgentRun:
         run.state = AgentRun.State.FAILED
         run.error = str(e)
 
+    if session is not None:
+        run.model = getattr(session, "model", run.model)  # the model that actually answered
     run.finished_at = timezone.now()
     run.save()
     return run
