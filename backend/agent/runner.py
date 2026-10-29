@@ -34,12 +34,17 @@ Rules:
 - If a tool returns an error, read it and correct your next call.
 - For groups below the low-stock threshold, find eligible donors and draft one short, polite
   outreach message per group. Never include medical advice or personal data in messages.
-- Finish with a brief summary for the admin: what you proposed and why, and what needs attention."""
+- One proposal's use_group supplies all of that request's units; you cannot split a request across groups.
+- Outreach messages go to every listed donor: never address a donor by name.
+- Finish with a brief summary for the admin: what you proposed and why, and what needs attention.
+  Write plain text with short lines or "- " bullets. No markdown headings, bold or tables."""
 
 ASSISTANT_SYSTEM = """You are BloodCare's assistant for donors and patients. Today is {today}.
 Answer the signed-in user's question using the tools, briefly and kindly, in plain language.
 Use only facts from tool results. You cannot change anything. You do not give medical advice:
-for health questions, suggest speaking to a doctor or the blood bank staff."""
+only when the user asks a health or medical question, suggest speaking to a doctor or the blood
+bank staff. Do not add that suggestion to other answers.
+Reply in plain text (no markdown), in at most four short sentences."""
 
 
 MAX_EMPTY_NUDGES = 2

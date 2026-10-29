@@ -230,8 +230,9 @@ COPILOT_TOOLS = [
          find_eligible_donors),
     Tool("propose_request_decision",
          "Record a recommendation on one pending request for a human admin to accept or dismiss. This does NOT "
-         "approve anything. For 'approve', use_group is the stock group to draw from (defaults to the patient's "
-         "group) and must be compatible and in stock. priority: 1 = most urgent.",
+         "approve anything. For 'approve', use_group is the ONE stock group that supplies ALL units of the request "
+         "(defaults to the patient's group); it must be compatible and have enough units. Splitting a request "
+         "across groups is not supported. priority: 1 = most urgent.",
          _obj({
              "request_id": {"type": "integer"},
              "action": {"type": "string", "enum": ["approve", "reject"]},
@@ -246,7 +247,8 @@ COPILOT_TOOLS = [
          _obj({
              "blood_group": GROUP_ENUM,
              "donor_ids": {"type": "array", "items": {"type": "integer"}},
-             "message": {"type": "string", "description": "Short, polite, no medical claims; under 600 characters."},
+             "message": {"type": "string", "description": "Short, polite, no medical claims, under 600 characters. "
+                         "Sent to every listed donor, so do not address anyone by name."},
          }, ["blood_group", "donor_ids", "message"]),
          draft_donor_outreach),
 ]
