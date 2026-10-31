@@ -66,7 +66,9 @@ Safety measures:
 Providers (`backend/agent/providers.py`):
 
 - **Gemini**, via the `google-genai` SDK with manual function calling. Used when
-  `GEMINI_API_KEY` is set.
+  `GEMINI_API_KEY` is set. Transient errors (503/429/timeouts) are retried with
+  backoff, then the next model in `GEMINI_FALLBACK_MODELS` is tried. An empty model
+  reply is logged and the model is nudged to continue.
 - **Scripted**, a deterministic policy that calls the same tools on the same
   data. Used when no key is set, so the demo never breaks and tests stay offline.
 
@@ -110,14 +112,15 @@ To use Gemini, add `GEMINI_API_KEY=...` to `.env` (free key from
 ## Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest                     # SQLite: 31 pass, 1 skipped
-DATABASE_URL=postgres://... ../.venv/bin/python -m pytest       # PostgreSQL: all 32, incl. the race test
+cd backend && ../.venv/bin/python -m pytest                     # SQLite: 35 pass, 1 skipped
+DATABASE_URL=postgres://... ../.venv/bin/python -m pytest       # PostgreSQL: all 36, incl. the race test
 ```
 
-32 tests cover blood-group compatibility, eligibility rules, transactional
+36 tests cover blood-group compatibility, eligibility rules, transactional
 approvals, the concurrency race, role permissions, the agent's tool validation,
 "the agent never changes stock", prompt injection, and the Gemini adapter
-(against fake SDK responses, so no network is needed).
+(retries, model fallback, empty replies, thought signatures) against fake SDK
+responses. Tests never call a real model, even if `.env` contains a key.
 
 ## Environment variables
 
@@ -128,7 +131,9 @@ approvals, the concurrency race, role permissions, the agent's tool validation,
 | `DATABASE_URL` | SQLite | PostgreSQL connection string |
 | `AI_PROVIDER` | `auto` | `auto`, `gemini` or `scripted` |
 | `GEMINI_API_KEY` | none | Enables Gemini |
-| `GEMINI_MODEL` | `gemini-flash-latest` | Gemini model name |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash` | Comma-separated models tried when the primary is overloaded |
+| `GEMINI_TIMEOUT_SECONDS` | `40` | Per-request timeout for a model call |
 | `AGENT_MAX_STEPS` | `20` | Max model turns per run |
 | `DONATION_INTERVAL_DAYS` | `90` | Minimum gap between donations |
 | `LOW_STOCK_THRESHOLD` | `5` | Units below which a group is "low" |
